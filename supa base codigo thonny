@@ -1,0 +1,310 @@
+
+import tkinter as tk
+from tkinter import messagebox
+from supabase import create_client
+
+# LIGAR AO SUPABASE
+URL = "https://iyhwmtiwrryhogtcstbt.supabase.co"
+CHAVE = "sb_publishable_nImcp60kVpGGzIaV_Itsvg_wd_1TKsc"
+
+supabase = create_client(URL, CHAVE)
+
+
+# CRIAR CONTA
+def criar_conta():
+    user = caixa_user.get().strip().lower()
+    pw = caixa_pass.get()
+
+    if user == "" or pw == "":
+        messagebox.showwarning("AVISO", "FALTA PREENCHER CAMPOS!")
+        return
+
+    if len(pw) < 6:
+        messagebox.showwarning("AVISO", "A PASSWORD DEVE TER PELO MENOS 6 CARACTERES.")
+        return
+
+    if not user.replace("_", "").isalnum():
+        messagebox.showwarning("AVISO", "USERNAME INVÁLIDO!")
+        return
+
+    email = user + "@users.example.com"
+
+    try:
+        resposta = supabase.auth.sign_up({
+            "email": email,
+            "password": pw
+        })
+
+        if resposta.user is None:
+            messagebox.showerror("ERRO", "NÃO FOI POSSÍVEL CRIAR A CONTA.")
+            return
+
+        supabase.table("perfis").insert({
+            "id": str(resposta.user.id),
+            "username": user
+        }).execute()
+
+        messagebox.showinfo("BOA", "CONTA CRIADA! JÁ PODE ENTRAR.")
+        caixa_user.delete(0, tk.END)
+        caixa_pass.delete(0, tk.END)
+
+    except Exception as erro:
+        messagebox.showerror("ERRO", str(erro))
+
+
+# ENTRAR
+def entrar():
+    user = caixa_user.get().strip().lower()
+    pw = caixa_pass.get()
+
+    if user == "" or pw == "":
+        messagebox.showwarning("AVISO", "PREENCHE TUDO PRIMEIRO!")
+        return
+
+    email = user + "@users.example.com"
+
+    try:
+        resposta = supabase.auth.sign_in_with_password({
+            "email": email,
+            "password": pw
+        })
+
+        if resposta.user:
+            janela.destroy()
+            janela_principal(user)
+
+    except Exception:
+        messagebox.showerror("ERRO", "DADOS INCORRETOS, TENTA OUTRA VEZ.")
+
+
+# MOSTRAR PASSWORD
+def ver_pass():
+    if caixa_pass.cget("show") == "*":
+        caixa_pass.config(show="")
+        btn_ver.config(text="ESCONDER")
+    else:
+        caixa_pass.config(show="*")
+        btn_ver.config(text="MOSTRAR")
+
+
+# JANELA PRINCIPAL
+def janela_principal(nome):
+    id_utilizador = str(supabase.auth.get_user().user.id)
+
+    app = tk.Tk()
+    app.title("MINHA AGENDA")
+    app.geometry("500x550")
+
+    tk.Label(
+        app,
+        text="OLÁ " + nome,
+        font=("Arial", 18, "bold")
+    ).pack(pady=15)
+
+    tk.Label(app, text="NOVA TAREFA:").pack()
+
+    entrada_tarefa = tk.Entry(app, width=35)
+    entrada_tarefa.pack(pady=5)
+
+    lista = tk.Listbox(app, width=55, height=12)
+    lista.pack(pady=15)
+
+    tarefas_carregadas = []
+
+    # ATUALIZAR LISTA
+    def atualizar_lista():
+        nonlocal tarefas_carregadas
+
+        lista.delete(0, tk.END)
+
+        try:
+            resultado = supabase.table("Tarefas").select(
+                "id, titulo, estado"
+            ).eq("utilizador_id", id_utilizador).order("id").execute()
+
+            tarefas_carregadas = resultado.data
+
+            for tarefa in tarefas_carregadas:
+                lista.insert(
+                    tk.END,
+                    tarefa["titulo"] + " - " + tarefa["estado"]
+                )
+
+        except Exception as erro:
+            messagebox.showerror("ERRO", str(erro))
+
+    # ADICIONAR TAREFA
+    def adicionar():
+        titulo = entrada_tarefa.get().strip()
+
+        if titulo == "":
+            messagebox.showwarning("AVISO", "ESCREVE UMA TAREFA!")
+            return
+
+        try:
+            supabase.table("Tarefas").insert({
+                "utilizador_id": id_utilizador,
+                "titulo": titulo,
+                "estado": "Por fazer"
+            }).execute()
+
+            entrada_tarefa.delete(0, tk.END)
+            atualizar_lista()
+
+        except Exception as erro:
+            messagebox.showerror("ERRO", str(erro))
+
+    # OBTER TAREFA SELECIONADA
+    def tarefa_selecionada():
+        selecao = lista.curselection()
+
+        if not selecao:
+            messagebox.showwarning("AVISO", "SELECIONA UMA TAREFA!")
+            return None
+
+        return tarefas_carregadas[selecao[0]]
+
+    # ELIMINAR TAREFA
+    def eliminar():
+        tarefa = tarefa_selecionada()
+
+        if tarefa is None:
+            return
+
+        try:
+            supabase.table("Tarefas").delete().eq(
+                "id", tarefa["id"]
+            ).eq("utilizador_id", id_utilizador).execute()
+
+            atualizar_lista()
+
+        except Exception as erro:
+            messagebox.showerror("ERRO", str(erro))
+
+    # ALTERAR ESTADO
+    def alterar_estado():
+        tarefa = tarefa_selecionada()
+
+        if tarefa is None:
+            return
+
+        if tarefa["estado"] == "Por fazer":
+            novo_estado = "Em curso"
+        elif tarefa["estado"] == "Em curso":
+            novo_estado = "Concluída"
+        else:
+            novo_estado = "Por fazer"
+
+        try:
+            supabase.table("Tarefas").update({
+                "estado": novo_estado
+            }).eq("id", tarefa["id"]).eq(
+                "utilizador_id", id_utilizador
+            ).execute()
+
+            atualizar_lista()
+
+        except Exception as erro:
+            messagebox.showerror("ERRO", str(erro))
+
+    # EDITAR TAREFA
+    def editar():
+        tarefa = tarefa_selecionada()
+
+        if tarefa is None:
+            return
+
+        nova_janela = tk.Toplevel(app)
+        nova_janela.title("EDITAR TAREFA")
+        nova_janela.geometry("300x180")
+
+        tk.Label(nova_janela, text="NOVO NOME:").pack(pady=10)
+
+        caixa_editar = tk.Entry(nova_janela, width=30)
+        caixa_editar.pack()
+        caixa_editar.insert(0, tarefa["titulo"])
+
+        def guardar_edicao():
+            novo_titulo = caixa_editar.get().strip()
+
+            if novo_titulo == "":
+                messagebox.showwarning("AVISO", "ESCREVE UM NOME!")
+                return
+
+            try:
+                supabase.table("Tarefas").update({
+                    "titulo": novo_titulo
+                }).eq("id", tarefa["id"]).eq(
+                    "utilizador_id", id_utilizador
+                ).execute()
+
+                nova_janela.destroy()
+                atualizar_lista()
+
+            except Exception as erro:
+                messagebox.showerror("ERRO", str(erro))
+
+        tk.Button(
+            nova_janela,
+            text="GUARDAR",
+            command=guardar_edicao
+        ).pack(pady=15)
+
+    # BOTÕES
+    tk.Button(app, text="ADICIONAR TAREFA", command=adicionar).pack(pady=5)
+    tk.Button(app, text="EDITAR TAREFA", command=editar).pack(pady=5)
+    tk.Button(app, text="ELIMINAR TAREFA", command=eliminar).pack(pady=5)
+    tk.Button(app, text="ALTERAR ESTADO", command=alterar_estado).pack(pady=5)
+    tk.Button(app, text="SAIR", command=app.destroy).pack(pady=15)
+
+    atualizar_lista()
+    app.mainloop()
+
+
+# JANELA INICIAL
+janela = tk.Tk()
+janela.title("LOGIN")
+janela.geometry("350x400")
+
+titulo = tk.Label(
+    janela,
+    text="AGENDA",
+    font=("Arial", 20, "bold")
+)
+titulo.pack(pady=20)
+
+tk.Label(janela, text="UTILIZADOR:").pack()
+
+caixa_user = tk.Entry(janela, width=25)
+caixa_user.pack(pady=5)
+
+tk.Label(janela, text="PASSWORD:").pack(pady=(10, 0))
+
+caixa_pass = tk.Entry(janela, width=25, show="*")
+caixa_pass.pack(pady=5)
+
+btn_ver = tk.Button(
+    janela,
+    text="MOSTRAR",
+    command=ver_pass
+)
+btn_ver.pack(pady=5)
+
+btn_entrar = tk.Button(
+    janela,
+    text="ENTRAR",
+    width=20,
+    bg="black",
+    fg="white",
+    command=entrar
+)
+btn_entrar.pack(pady=20)
+
+btn_registar = tk.Button(
+    janela,
+    text="CRIAR CONTA NOVA",
+    command=criar_conta
+)
+btn_registar.pack()
+
+janela.mainloop()
