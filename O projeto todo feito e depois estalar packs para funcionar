@@ -1,0 +1,1427 @@
+import tkinter as tk
+from tkinter import ttk, messagebox
+from datetime import date, datetime
+from supabase import create_client
+import json
+import os
+
+# ==================================================
+# SUPABASE
+# ==================================================
+
+URL = "https://iyhwmtiwrryhogtcstbt.supabase.co"
+CHAVE = "sb_publishable_nImcp60kVpGGzIaV_Itsvg_wd_1TKsc"
+
+supabase = create_client(URL, CHAVE)
+
+id_utilizador = None
+nome_utilizador = None
+tarefas = []
+
+# ==================================================
+# DEFINIÇÕES E CONFIGURAÇÃO
+# ==================================================
+
+CONFIG_FICHEIRO = "config_agenda.json"
+
+TEMAS = {
+    "Preto": {
+        "fundo": "#10131C",
+        "painel": "#191F2D",
+        "cartao": "#222B3D",
+        "campo": "#303B50"
+    },
+    "Cinza": {
+        "fundo": "#17191F",
+        "painel": "#22252E",
+        "cartao": "#2D323D",
+        "campo": "#3A414F"
+    },
+    "Azul escuro": {
+        "fundo": "#0D1726",
+        "painel": "#14243A",
+        "cartao": "#1D304B",
+        "campo": "#29415E"
+    },
+    "Roxo escuro": {
+        "fundo": "#191326",
+        "painel": "#261D38",
+        "cartao": "#352747",
+        "campo": "#49365F"
+    }
+}
+
+CORES_BOTOES = {
+    "Roxo": "#8067F5",
+    "Azul": "#3988F7",
+    "Verde": "#24AD7B",
+    "Laranja": "#D99138"
+}
+
+def carregar_configuracoes():
+    padrao = {
+        "tema": "Preto",
+        "cor_botoes": "Roxo",
+        "tamanho_texto": "Normal",
+        "confirmar_eliminacao": True,
+        "confirmar_saida": True,
+        "maximizar_janela": True,
+        "mostrar_mensagens": True,
+        "ocultar_concluidas": False,
+        "ordenacao": "Mais próximas"
+    }
+
+    try:
+        if os.path.exists(CONFIG_FICHEIRO):
+            with open(CONFIG_FICHEIRO, "r", encoding="utf-8") as ficheiro:
+                dados = json.load(ficheiro)
+
+            padrao.update(dados)
+
+    except Exception:
+        pass
+
+    return padrao
+
+
+def guardar_configuracoes():
+    try:
+        with open(CONFIG_FICHEIRO, "w", encoding="utf-8") as ficheiro:
+            json.dump(config, ficheiro, indent=4, ensure_ascii=False)
+        return True
+    except Exception as erro:
+        messagebox.showerror(
+            "Erro",
+            "Não foi possível guardar as definições:\n" + str(erro)
+        )
+        return False
+
+
+config = carregar_configuracoes()
+
+
+def aplicar_cores():
+    global FUNDO, PAINEL, CARTAO, CAMPO
+    global ROXO, BRANCO, CINZENTO
+    global VERDE, LARANJA, VERMELHO
+
+    tema = TEMAS.get(config["tema"], TEMAS["Preto"])
+
+    FUNDO = tema["fundo"]
+    PAINEL = tema["painel"]
+    CARTAO = tema["cartao"]
+    CAMPO = tema["campo"]
+
+    ROXO = CORES_BOTOES.get(
+        config["cor_botoes"], CORES_BOTOES["Roxo"]
+    )
+
+    BRANCO = "#F5F6FA"
+    CINZENTO = "#9AA4B5"
+    VERDE = "#36C98F"
+    LARANJA = "#F0AE55"
+    VERMELHO = "#F16B75"
+
+
+aplicar_cores()
+
+
+def tamanho_fonte():
+    tamanhos = {
+        "Pequeno": 9,
+        "Normal": 11,
+        "Grande": 13
+    }
+    return tamanhos.get(config["tamanho_texto"], 11)
+
+
+# ==================================================
+# FUNÇÕES VISUAIS
+# ==================================================
+
+def entrada(pai, largura=25):
+    return tk.Entry(
+        pai,
+        width=largura,
+        bg=CAMPO,
+        fg=BRANCO,
+        insertbackground=BRANCO,
+        font=("Arial", tamanho_fonte()),
+        relief="flat",
+        bd=0
+    )
+
+
+def botao(pai, texto, comando, cor=None):
+    if cor is None:
+        cor = ROXO
+
+    return tk.Button(
+        pai,
+        text=texto,
+        command=comando,
+        bg=cor,
+        fg=BRANCO,
+        activebackground=cor,
+        activeforeground=BRANCO,
+        font=("Arial", 9, "bold"),
+        relief="flat",
+        bd=0,
+        cursor="hand2",
+        padx=12,
+        pady=10
+    )
+
+
+def validar_data(texto):
+    try:
+        return datetime.strptime(
+            texto.strip(), "%d/%m/%Y"
+        ).date()
+    except ValueError:
+        raise ValueError(
+            "Data inválida.\n"
+            "Utiliza o formato DD/MM/AAAA.\n"
+            "Exemplo: 14/12/2026"
+        )
+
+
+# ==================================================
+# CAMPO DE DATA
+# ==================================================
+
+class SeletorData(tk.Frame):
+
+    def __init__(self, pai, data_inicial=None):
+        super().__init__(pai, bg=PAINEL)
+
+        self.campo = tk.Entry(
+            self,
+            width=14,
+            bg=CAMPO,
+            fg=BRANCO,
+            insertbackground=BRANCO,
+            font=("Arial", tamanho_fonte(), "bold"),
+            relief="flat",
+            justify="center"
+        )
+
+        self.campo.pack(ipady=9)
+
+        data = data_inicial or date.today()
+        self.campo.insert(0, data.strftime("%d/%m/%Y"))
+
+    def get_date(self):
+        return validar_data(self.campo.get())
+
+    def set_date(self, nova_data):
+        self.campo.delete(0, tk.END)
+        self.campo.insert(0, nova_data.strftime("%d/%m/%Y"))
+
+
+# ==================================================
+# LOGIN
+# ==================================================
+
+def mostrar_password():
+    if caixa_pass.cget("show") == "*":
+        caixa_pass.config(show="")
+        btn_ver.config(text="ESCONDER")
+    else:
+        caixa_pass.config(show="*")
+        btn_ver.config(text="MOSTRAR")
+
+
+def criar_conta():
+    user = caixa_user.get().strip().lower()
+    password = caixa_pass.get()
+
+    if not user or not password:
+        messagebox.showwarning(
+            "Aviso", "Preenche todos os campos.", parent=janela
+        )
+        return
+
+    if len(password) < 6:
+        messagebox.showwarning(
+            "Aviso",
+            "A password precisa de pelo menos 6 caracteres.",
+            parent=janela
+        )
+        return
+
+    if not user.replace("_", "").isalnum():
+        messagebox.showwarning(
+            "Aviso", "Username inválido.", parent=janela
+        )
+        return
+
+    try:
+        resposta = supabase.auth.sign_up({
+            "email": user + "@users.example.com",
+            "password": password
+        })
+
+        if resposta.user is None:
+            raise Exception("Não foi possível criar a conta.")
+
+        supabase.table("perfis").insert({
+            "id": str(resposta.user.id),
+            "username": user
+        }).execute()
+
+        messagebox.showinfo(
+            "Sucesso",
+            "Conta criada com sucesso!",
+            parent=janela
+        )
+
+    except Exception as erro:
+        messagebox.showerror(
+            "Erro ao criar conta",
+            str(erro),
+            parent=janela
+        )
+
+
+def entrar():
+    global id_utilizador, nome_utilizador
+
+    user = caixa_user.get().strip().lower()
+    password = caixa_pass.get()
+
+    if not user or not password:
+        messagebox.showwarning(
+            "Aviso", "Preenche todos os campos.", parent=janela
+        )
+        return
+
+    try:
+        resposta = supabase.auth.sign_in_with_password({
+            "email": user + "@users.example.com",
+            "password": password
+        })
+
+        if resposta.user is None:
+            raise Exception("Não foi possível iniciar sessão.")
+
+        id_utilizador = str(resposta.user.id)
+        nome_utilizador = user
+
+        janela.withdraw()
+        abrir_agenda()
+
+    except Exception as erro:
+        messagebox.showerror(
+            "Erro de login",
+            str(erro),
+            parent=janela
+        )
+
+
+# ==================================================
+# AGENDA PRINCIPAL
+# ==================================================
+
+def abrir_agenda():
+
+    global tarefas
+
+    app = tk.Toplevel(janela)
+    app.title("Agenda | Gestor de Tarefas")
+    app.configure(bg=FUNDO)
+
+    if config["maximizar_janela"]:
+        try:
+            app.state("zoomed")
+        except tk.TclError:
+            app.geometry("1150x780")
+    else:
+        app.geometry("1150x780")
+
+    app.minsize(850, 620)
+
+    app.grid_columnconfigure(0, weight=1)
+    app.grid_rowconfigure(1, weight=1)
+
+    # ==================================================
+    # ESTILO DA TABELA
+    # ==================================================
+
+    estilo = ttk.Style(app)
+    estilo.theme_use("clam")
+
+    estilo.configure(
+        "Treeview",
+        background=CARTAO,
+        foreground=BRANCO,
+        fieldbackground=CARTAO,
+        rowheight=40,
+        font=("Arial", tamanho_fonte())
+    )
+
+    estilo.configure(
+        "Treeview.Heading",
+        background=PAINEL,
+        foreground=BRANCO,
+        font=("Arial", 10, "bold"),
+        padding=10
+    )
+
+    estilo.map(
+        "Treeview",
+        background=[("selected", ROXO)],
+        foreground=[("selected", "white")]
+    )
+
+    estilo.configure(
+        "TCombobox",
+        fieldbackground=CAMPO,
+        background=PAINEL,
+        foreground=BRANCO,
+        arrowcolor=BRANCO
+    )
+
+    estilo.map(
+        "TCombobox",
+        fieldbackground=[("readonly", CAMPO)],
+        foreground=[("readonly", BRANCO)]
+    )
+
+    # ==================================================
+    # SAIR
+    # ==================================================
+
+    def sair():
+        if config["confirmar_saida"]:
+            resposta = messagebox.askyesno(
+                "Terminar sessão",
+                "Queres mesmo sair da tua conta?",
+                parent=app
+            )
+
+            if not resposta:
+                return
+
+        try:
+            supabase.auth.sign_out()
+        except Exception:
+            pass
+
+        app.destroy()
+        janela.deiconify()
+
+    app.protocol("WM_DELETE_WINDOW", sair)
+
+    # ==================================================
+    # CABEÇALHO
+    # ==================================================
+
+    cabecalho = tk.Frame(app, bg=PAINEL, height=75)
+    cabecalho.grid(row=0, column=0, sticky="ew")
+    cabecalho.grid_propagate(False)
+
+    tk.Label(
+        cabecalho,
+        text="AGENDA",
+        bg=PAINEL,
+        fg=ROXO,
+        font=("Arial", 24, "bold")
+    ).pack(side="left", padx=(25, 10))
+
+    tk.Label(
+        cabecalho,
+        text="GESTOR DE TAREFAS",
+        bg=PAINEL,
+        fg=CINZENTO,
+        font=("Arial", 10, "bold")
+    ).pack(side="left")
+
+    # ==================================================
+    # DEFINIÇÕES
+    # ==================================================
+
+    def abrir_definicoes():
+
+        popup = tk.Toplevel(app)
+        popup.title("Definições")
+        popup.geometry("480x690")
+        popup.configure(bg=FUNDO)
+        popup.resizable(False, False)
+        popup.transient(app)
+        popup.grab_set()
+
+        tk.Label(
+            popup,
+            text="DEFINIÇÕES",
+            bg=FUNDO,
+            fg=ROXO,
+            font=("Arial", 23, "bold")
+        ).pack(pady=(20, 5))
+
+        tk.Label(
+            popup,
+            text="Personaliza a tua agenda.",
+            bg=FUNDO,
+            fg=CINZENTO,
+            font=("Arial", 10)
+        ).pack(pady=(0, 15))
+
+        opcoes = tk.Frame(
+            popup,
+            bg=PAINEL,
+            padx=20,
+            pady=12
+        )
+        opcoes.pack(fill="both", expand=True, padx=22)
+
+        def titulo_secao(texto):
+            tk.Label(
+                opcoes,
+                text=texto,
+                bg=PAINEL,
+                fg=ROXO,
+                font=("Arial", 10, "bold")
+            ).pack(anchor="w", pady=(10, 5))
+
+        def criar_escolha(texto, valores, valor):
+            linha = tk.Frame(opcoes, bg=PAINEL)
+            linha.pack(fill="x", pady=5)
+
+            tk.Label(
+                linha,
+                text=texto,
+                bg=PAINEL,
+                fg=BRANCO,
+                font=("Arial", 10)
+            ).pack(side="left")
+
+            variavel = tk.StringVar(value=valor)
+
+            escolha = ttk.Combobox(
+                linha,
+                textvariable=variavel,
+                values=valores,
+                state="readonly",
+                width=15
+            )
+            escolha.pack(side="right")
+
+            return variavel
+
+        titulo_secao("APARÊNCIA")
+
+        tema_var = criar_escolha(
+            "Fundo da aplicação",
+            list(TEMAS.keys()),
+            config["tema"]
+        )
+
+        botoes_var = criar_escolha(
+            "Cor dos botões",
+            list(CORES_BOTOES.keys()),
+            config["cor_botoes"]
+        )
+
+        texto_var = criar_escolha(
+            "Tamanho do texto",
+            ["Pequeno", "Normal", "Grande"],
+            config["tamanho_texto"]
+        )
+
+        titulo_secao("ORGANIZAÇÃO")
+
+        ordenacao_var = criar_escolha(
+            "Ordenar tarefas",
+            ["Mais próximas", "Mais recentes"],
+            config["ordenacao"]
+        )
+
+        ocultar_var = tk.BooleanVar(
+            value=config["ocultar_concluidas"]
+        )
+
+        tk.Checkbutton(
+            opcoes,
+            text="Ocultar tarefas concluídas",
+            variable=ocultar_var,
+            bg=PAINEL,
+            fg=BRANCO,
+            activebackground=PAINEL,
+            activeforeground=BRANCO,
+            selectcolor=CARTAO,
+            font=("Arial", 10),
+            anchor="w"
+        ).pack(fill="x", pady=8)
+
+        titulo_secao("COMPORTAMENTO")
+
+        eliminar_var = tk.BooleanVar(
+            value=config["confirmar_eliminacao"]
+        )
+
+        sair_var = tk.BooleanVar(
+            value=config["confirmar_saida"]
+        )
+
+        maximizar_var = tk.BooleanVar(
+            value=config["maximizar_janela"]
+        )
+
+        mensagens_var = tk.BooleanVar(
+            value=config["mostrar_mensagens"]
+        )
+
+        def criar_opcao(texto, variavel):
+            tk.Checkbutton(
+                opcoes,
+                text=texto,
+                variable=variavel,
+                bg=PAINEL,
+                fg=BRANCO,
+                activebackground=PAINEL,
+                activeforeground=BRANCO,
+                selectcolor=CARTAO,
+                font=("Arial", 10),
+                anchor="w"
+            ).pack(fill="x", pady=4)
+
+        criar_opcao(
+            "Confirmar antes de eliminar",
+            eliminar_var
+        )
+
+        criar_opcao(
+            "Confirmar antes de sair",
+            sair_var
+        )
+
+        criar_opcao(
+            "Abrir a agenda maximizada",
+            maximizar_var
+        )
+
+        criar_opcao(
+            "Mostrar mensagens de sucesso",
+            mensagens_var
+        )
+
+        def guardar():
+
+            config["tema"] = tema_var.get()
+            config["cor_botoes"] = botoes_var.get()
+            config["tamanho_texto"] = texto_var.get()
+            config["ordenacao"] = ordenacao_var.get()
+
+            config["ocultar_concluidas"] = ocultar_var.get()
+            config["confirmar_eliminacao"] = eliminar_var.get()
+            config["confirmar_saida"] = sair_var.get()
+            config["maximizar_janela"] = maximizar_var.get()
+            config["mostrar_mensagens"] = mensagens_var.get()
+
+            if not guardar_configuracoes():
+                return
+
+            aplicar_cores()
+
+            popup.destroy()
+            app.destroy()
+
+            abrir_agenda()
+
+        botao(
+            popup,
+            "GUARDAR E APLICAR",
+            guardar,
+            VERDE
+        ).pack(fill="x", padx=22, pady=12)
+
+        botao(
+            popup,
+            "FECHAR",
+            popup.destroy,
+            "#35415A"
+        ).pack(fill="x", padx=22, pady=(0, 15))
+
+    botao(
+        cabecalho,
+        "DEFINIÇÕES",
+        abrir_definicoes,
+        "#35415A"
+    ).pack(side="right", padx=8, pady=12)
+
+    botao(
+        cabecalho,
+        "SAIR",
+        sair,
+        VERMELHO
+    ).pack(side="right", padx=8, pady=12)
+
+    # ==================================================
+    # CONTEÚDO
+    # ==================================================
+
+    conteudo = tk.Frame(app, bg=FUNDO)
+    conteudo.grid(
+        row=1,
+        column=0,
+        sticky="nsew",
+        padx=24,
+        pady=16
+    )
+
+    conteudo.grid_columnconfigure(0, weight=1)
+    conteudo.grid_rowconfigure(4, weight=1)
+
+    tk.Label(
+        conteudo,
+        text="PAINEL DE CONTROLO",
+        bg=FUNDO,
+        fg=ROXO,
+        font=("Arial", 9, "bold")
+    ).grid(row=0, column=0, sticky="w")
+
+    tk.Label(
+        conteudo,
+        text="Olá, " + nome_utilizador.capitalize() + " 👋",
+        bg=FUNDO,
+        fg=BRANCO,
+        font=("Arial", 25, "bold")
+    ).grid(row=1, column=0, sticky="w", pady=(4, 0))
+
+    tk.Label(
+        conteudo,
+        text="Organiza as tuas tarefas e acompanha o teu progresso.",
+        bg=FUNDO,
+        fg=CINZENTO,
+        font=("Arial", 10)
+    ).grid(row=2, column=0, sticky="w", pady=(3, 15))
+
+    # ==================================================
+    # ESTATÍSTICAS
+    # ==================================================
+
+    estatisticas = tk.Frame(conteudo, bg=FUNDO)
+    estatisticas.grid(row=3, column=0, sticky="ew", pady=(0, 15))
+
+    valores = {}
+
+    def cartao_estatistica(titulo, cor):
+        quadro = tk.Frame(
+            estatisticas,
+            bg=CARTAO,
+            padx=16,
+            pady=12,
+            highlightthickness=1,
+            highlightbackground=PAINEL
+        )
+
+        quadro.pack(
+            side="left",
+            fill="x",
+            expand=True,
+            padx=5
+        )
+
+        tk.Label(
+            quadro,
+            text=titulo,
+            bg=CARTAO,
+            fg=CINZENTO,
+            font=("Arial", 9, "bold")
+        ).pack(anchor="w")
+
+        valor = tk.Label(
+            quadro,
+            text="0",
+            bg=CARTAO,
+            fg=cor,
+            font=("Arial", 23, "bold")
+        )
+        valor.pack(anchor="w")
+
+        valores[titulo] = valor
+
+    cartao_estatistica("TOTAL", ROXO)
+    cartao_estatistica("POR FAZER", LARANJA)
+    cartao_estatistica("EM CURSO", ROXO)
+    cartao_estatistica("CONCLUÍDAS", VERDE)
+
+    # ==================================================
+    # PAINEL DE TAREFAS
+    # ==================================================
+
+    painel = tk.Frame(
+        conteudo,
+        bg=PAINEL,
+        padx=16,
+        pady=15
+    )
+
+    painel.grid(row=4, column=0, sticky="nsew")
+    painel.grid_columnconfigure(0, weight=1)
+    painel.grid_rowconfigure(3, weight=1)
+
+    tk.Label(
+        painel,
+        text="ADICIONAR NOVA TAREFA",
+        bg=PAINEL,
+        fg=BRANCO,
+        font=("Arial", 11, "bold")
+    ).grid(row=0, column=0, sticky="w", pady=(0, 10))
+
+    # ==================================================
+    # CAMPOS
+    # ==================================================
+
+    linha_nova = tk.Frame(painel, bg=PAINEL)
+    linha_nova.grid(row=1, column=0, sticky="ew", pady=(0, 15))
+
+    campo_tarefa = entrada(linha_nova)
+    campo_tarefa.pack(
+        side="left",
+        fill="x",
+        expand=True,
+        ipady=10,
+        padx=(0, 12)
+    )
+
+    tk.Label(
+        linha_nova,
+        text="DATA:",
+        bg=PAINEL,
+        fg=CINZENTO,
+        font=("Arial", 9, "bold")
+    ).pack(side="left", padx=4)
+
+    seletor_data = SeletorData(linha_nova)
+    seletor_data.pack(side="left", padx=5)
+
+    # ==================================================
+    # PESQUISA E FILTROS
+    # ==================================================
+
+    filtros = tk.Frame(painel, bg=PAINEL)
+    filtros.grid(row=2, column=0, sticky="ew", pady=(0, 12))
+
+    pesquisa = entrada(filtros)
+    pesquisa.pack(
+        side="left",
+        fill="x",
+        expand=True,
+        ipady=9,
+        padx=(0, 10)
+    )
+
+    pesquisa.insert(0, "")
+
+    filtro_estado = ttk.Combobox(
+        filtros,
+        values=[
+            "Todos",
+            "Por fazer",
+            "Em curso",
+            "Concluída"
+        ],
+        state="readonly",
+        width=17
+    )
+
+    filtro_estado.set("Todos")
+    filtro_estado.pack(side="right")
+
+    # ==================================================
+    # TABELA
+    # ==================================================
+
+    tabela = ttk.Treeview(
+        painel,
+        columns=("titulo", "estado", "data"),
+        show="headings",
+        selectmode="browse"
+    )
+
+    tabela.heading("titulo", text="TAREFA")
+    tabela.heading("estado", text="ESTADO")
+    tabela.heading("data", text="DATA")
+
+    tabela.column("titulo", width=450, minwidth=150)
+    tabela.column("estado", width=150, anchor="center")
+    tabela.column("data", width=140, anchor="center")
+
+    tabela.tag_configure("por_fazer", foreground=LARANJA)
+    tabela.tag_configure("em_curso", foreground=ROXO)
+    tabela.tag_configure("concluida", foreground=VERDE)
+
+    barra = ttk.Scrollbar(
+        painel,
+        orient="vertical",
+        command=tabela.yview
+    )
+
+    tabela.configure(yscrollcommand=barra.set)
+
+    tabela.grid(row=3, column=0, sticky="nsew")
+    barra.grid(row=3, column=1, sticky="ns")
+
+    # ==================================================
+    # MOSTRAR TAREFAS
+    # ==================================================
+
+    def mostrar_tarefas():
+
+        tabela.delete(*tabela.get_children())
+
+        total = len(tarefas)
+        pendentes = 0
+        curso = 0
+        concluidas = 0
+
+        texto = pesquisa.get().strip().lower()
+        filtro = filtro_estado.get()
+
+        lista = []
+
+        for tarefa in tarefas:
+
+            titulo = str(tarefa.get("titulo") or "")
+            estado = str(tarefa.get("estado") or "Por fazer")
+
+            if estado == "Por fazer":
+                pendentes += 1
+                etiqueta = "por_fazer"
+            elif estado == "Em curso":
+                curso += 1
+                etiqueta = "em_curso"
+            elif estado == "Concluída":
+                concluidas += 1
+                etiqueta = "concluida"
+            else:
+                etiqueta = "por_fazer"
+
+            if texto not in titulo.lower():
+                continue
+
+            if filtro != "Todos" and filtro != estado:
+                continue
+
+            if config["ocultar_concluidas"] and estado == "Concluída":
+                continue
+
+            try:
+                data_objeto = date.fromisoformat(
+                    str(tarefa.get("data_tarefa"))
+                )
+                data_mostrar = data_objeto.strftime("%d/%m/%Y")
+            except (ValueError, TypeError):
+                data_objeto = date.max
+                data_mostrar = "Sem data"
+
+            lista.append((
+                data_objeto,
+                tarefa,
+                titulo,
+                estado,
+                data_mostrar,
+                etiqueta
+            ))
+
+        lista.sort(
+            key=lambda item: item[0],
+            reverse=(config["ordenacao"] == "Mais recentes")
+        )
+
+        for _, tarefa, titulo, estado, data_mostrar, etiqueta in lista:
+
+            tabela.insert(
+                "",
+                "end",
+                iid=str(tarefa["id"]),
+                values=(titulo, estado, data_mostrar),
+                tags=(etiqueta,)
+            )
+
+        valores["TOTAL"].config(text=str(total))
+        valores["POR FAZER"].config(text=str(pendentes))
+        valores["EM CURSO"].config(text=str(curso))
+        valores["CONCLUÍDAS"].config(text=str(concluidas))
+
+    # ==================================================
+    # ATUALIZAR SUPABASE
+    # ==================================================
+
+    def atualizar_lista():
+
+        global tarefas
+
+        try:
+            resultado = supabase.table("Tarefas").select(
+                "id, titulo, estado, data_tarefa"
+            ).eq(
+                "utilizador_id",
+                id_utilizador
+            ).order("id").execute()
+
+            tarefas = resultado.data or []
+            mostrar_tarefas()
+
+        except Exception as erro:
+            messagebox.showerror(
+                "Erro ao carregar tarefas",
+                str(erro),
+                parent=app
+            )
+
+    # ==================================================
+    # SELECIONAR TAREFA
+    # ==================================================
+
+    def selecionada():
+
+        selecao = tabela.selection()
+
+        if not selecao:
+            messagebox.showwarning(
+                "Aviso",
+                "Seleciona primeiro uma tarefa.",
+                parent=app
+            )
+            return None
+
+        identificador = selecao[0]
+
+        for tarefa in tarefas:
+            if str(tarefa["id"]) == identificador:
+                return tarefa
+
+        return None
+
+    # ==================================================
+    # ADICIONAR
+    # ==================================================
+
+    def adicionar():
+
+        titulo = campo_tarefa.get().strip()
+
+        if not titulo:
+            messagebox.showwarning(
+                "Aviso",
+                "Escreve o nome da tarefa.",
+                parent=app
+            )
+            campo_tarefa.focus_set()
+            return
+
+        try:
+            data_escolhida = seletor_data.get_date()
+
+            supabase.table("Tarefas").insert({
+                "utilizador_id": id_utilizador,
+                "titulo": titulo,
+                "estado": "Por fazer",
+                "data_tarefa": data_escolhida.isoformat()
+            }).execute()
+
+            campo_tarefa.delete(0, tk.END)
+            seletor_data.set_date(date.today())
+
+            atualizar_lista()
+
+            if config["mostrar_mensagens"]:
+                messagebox.showinfo(
+                    "Sucesso",
+                    "Tarefa adicionada com sucesso!",
+                    parent=app
+                )
+
+        except ValueError as erro:
+            messagebox.showwarning(
+                "Data inválida", str(erro), parent=app
+            )
+
+        except Exception as erro:
+            messagebox.showerror(
+                "Erro ao adicionar", str(erro), parent=app
+            )
+
+    # ==================================================
+    # EDITAR
+    # ==================================================
+
+    def editar():
+
+        tarefa = selecionada()
+
+        if tarefa is None:
+            return
+
+        popup = tk.Toplevel(app)
+        popup.title("Editar tarefa")
+        popup.geometry("440x350")
+        popup.configure(bg=FUNDO)
+        popup.resizable(False, False)
+        popup.transient(app)
+        popup.grab_set()
+
+        tk.Label(
+            popup,
+            text="EDITAR TAREFA",
+            bg=FUNDO,
+            fg=ROXO,
+            font=("Arial", 21, "bold")
+        ).pack(pady=20)
+
+        tk.Label(
+            popup,
+            text="Nome da tarefa",
+            bg=FUNDO,
+            fg=BRANCO
+        ).pack()
+
+        campo_editar = entrada(popup)
+        campo_editar.pack(ipady=10, pady=9)
+        campo_editar.insert(0, tarefa.get("titulo") or "")
+
+        tk.Label(
+            popup,
+            text="Data da tarefa (DD/MM/AAAA)",
+            bg=FUNDO,
+            fg=BRANCO
+        ).pack(pady=7)
+
+        try:
+            data_atual = date.fromisoformat(
+                str(tarefa.get("data_tarefa"))
+            )
+        except (ValueError, TypeError):
+            data_atual = date.today()
+
+        campo_data_editar = SeletorData(popup, data_atual)
+        campo_data_editar.pack(pady=5)
+
+        def guardar():
+
+            novo_titulo = campo_editar.get().strip()
+
+            if not novo_titulo:
+                messagebox.showwarning(
+                    "Aviso",
+                    "Escreve o nome da tarefa.",
+                    parent=popup
+                )
+                return
+
+            try:
+                data_escolhida = campo_data_editar.get_date()
+
+                supabase.table("Tarefas").update({
+                    "titulo": novo_titulo,
+                    "data_tarefa": data_escolhida.isoformat()
+                }).eq(
+                    "id", tarefa["id"]
+                ).eq(
+                    "utilizador_id", id_utilizador
+                ).execute()
+
+                popup.destroy()
+                atualizar_lista()
+
+                if config["mostrar_mensagens"]:
+                    messagebox.showinfo(
+                        "Sucesso",
+                        "Tarefa atualizada!",
+                        parent=app
+                    )
+
+            except ValueError as erro:
+                messagebox.showwarning(
+                    "Data inválida", str(erro), parent=popup
+                )
+
+            except Exception as erro:
+                messagebox.showerror(
+                    "Erro ao editar", str(erro), parent=popup
+                )
+
+        botao(
+            popup,
+            "GUARDAR ALTERAÇÕES",
+            guardar,
+            VERDE
+        ).pack(fill="x", padx=35, pady=20)
+
+        campo_editar.focus_set()
+
+    # ==================================================
+    # ELIMINAR
+    # ==================================================
+
+    def eliminar():
+
+        tarefa = selecionada()
+
+        if tarefa is None:
+            return
+
+        if config["confirmar_eliminacao"]:
+            resposta = messagebox.askyesno(
+                "Confirmar eliminação",
+                "Tens a certeza que queres eliminar esta tarefa?",
+                parent=app
+            )
+
+            if not resposta:
+                return
+
+        try:
+            supabase.table("Tarefas").delete().eq(
+                "id", tarefa["id"]
+            ).eq(
+                "utilizador_id", id_utilizador
+            ).execute()
+
+            atualizar_lista()
+
+            if config["mostrar_mensagens"]:
+                messagebox.showinfo(
+                    "Sucesso",
+                    "Tarefa eliminada.",
+                    parent=app
+                )
+
+        except Exception as erro:
+            messagebox.showerror(
+                "Erro ao eliminar", str(erro), parent=app
+            )
+
+    # ==================================================
+    # ALTERAR ESTADO
+    # ==================================================
+
+    def alterar_estado():
+
+        tarefa = selecionada()
+
+        if tarefa is None:
+            return
+
+        estados = {
+            "Por fazer": "Em curso",
+            "Em curso": "Concluída",
+            "Concluída": "Por fazer"
+        }
+
+        estado_atual = tarefa.get("estado") or "Por fazer"
+        novo_estado = estados.get(estado_atual, "Por fazer")
+
+        try:
+            supabase.table("Tarefas").update({
+                "estado": novo_estado
+            }).eq(
+                "id", tarefa["id"]
+            ).eq(
+                "utilizador_id", id_utilizador
+            ).execute()
+
+            atualizar_lista()
+
+            if config["mostrar_mensagens"]:
+                messagebox.showinfo(
+                    "Estado alterado",
+                    "Novo estado: " + novo_estado,
+                    parent=app
+                )
+
+        except Exception as erro:
+            messagebox.showerror(
+                "Erro ao alterar estado",
+                str(erro),
+                parent=app
+            )
+
+    # ==================================================
+    # RODAPÉ E BOTÕES
+    # ==================================================
+
+    rodape = tk.Frame(
+        app,
+        bg=PAINEL,
+        padx=12,
+        pady=12
+    )
+
+    rodape.grid(row=2, column=0, sticky="ew")
+
+    def criar_acao(texto, comando, cor):
+        b = botao(rodape, texto, comando, cor)
+        b.pack(
+            side="left",
+            fill="x",
+            expand=True,
+            padx=4
+        )
+        return b
+
+    criar_acao("+ ADICIONAR", adicionar, VERDE)
+    criar_acao("EDITAR", editar, ROXO)
+    criar_acao("ELIMINAR", eliminar, VERMELHO)
+    criar_acao("ALTERAR ESTADO", alterar_estado, "#35415A")
+    criar_acao("ATUALIZAR", atualizar_lista, "#35415A")
+
+    # ==================================================
+    # ATALHOS E EVENTOS
+    # ==================================================
+
+    pesquisa.bind(
+        "<KeyRelease>",
+        lambda evento: mostrar_tarefas()
+    )
+
+    filtro_estado.bind(
+        "<<ComboboxSelected>>",
+        lambda evento: mostrar_tarefas()
+    )
+
+    campo_tarefa.bind(
+        "<Return>",
+        lambda evento: adicionar()
+    )
+
+    tabela.bind(
+        "<Double-1>",
+        lambda evento: editar()
+    )
+
+    app.bind(
+        "<Delete>",
+        lambda evento: eliminar()
+    )
+
+    atualizar_lista()
+
+
+# ==================================================
+# JANELA DE LOGIN
+# ==================================================
+
+janela = tk.Tk()
+janela.title("Agenda | Login")
+janela.geometry("470x680")
+janela.resizable(False, False)
+janela.configure(bg=FUNDO)
+
+cartao = tk.Frame(
+    janela,
+    bg=PAINEL,
+    padx=30,
+    pady=25,
+    highlightthickness=1,
+    highlightbackground=CARTAO
+)
+
+cartao.place(
+    relx=0.5,
+    rely=0.5,
+    anchor="center",
+    width=370,
+    height=540
+)
+
+tk.Label(
+    cartao,
+    text="AGENDA",
+    bg=PAINEL,
+    fg=ROXO,
+    font=("Arial", 30, "bold")
+).pack(pady=(12, 4))
+
+tk.Label(
+    cartao,
+    text="GESTOR DE TAREFAS",
+    bg=PAINEL,
+    fg=CINZENTO,
+    font=("Arial", 10, "bold")
+).pack(pady=(0, 28))
+
+tk.Label(
+    cartao,
+    text="UTILIZADOR",
+    bg=PAINEL,
+    fg=BRANCO,
+    font=("Arial", 10, "bold")
+).pack(anchor="w", pady=(0, 7))
+
+caixa_user = entrada(cartao)
+caixa_user.pack(fill="x", ipady=11)
+
+tk.Label(
+    cartao,
+    text="PASSWORD",
+    bg=PAINEL,
+    fg=BRANCO,
+    font=("Arial", 10, "bold")
+).pack(anchor="w", pady=(18, 7))
+
+caixa_pass = entrada(cartao)
+caixa_pass.config(show="*")
+caixa_pass.pack(fill="x", ipady=11)
+
+btn_ver = tk.Button(
+    cartao,
+    text="MOSTRAR",
+    command=mostrar_password,
+    bg=PAINEL,
+    fg=CINZENTO,
+    activebackground=PAINEL,
+    activeforeground=BRANCO,
+    relief="flat",
+    bd=0,
+    cursor="hand2"
+)
+btn_ver.pack(anchor="e", pady=5)
+
+botao(
+    cartao,
+    "ENTRAR NA AGENDA",
+    entrar
+).pack(fill="x", pady=(17, 10))
+
+tk.Label(
+    cartao,
+    text="Ainda não tens conta?",
+    bg=PAINEL,
+    fg=CINZENTO,
+    font=("Arial", 9)
+).pack(pady=(8, 3))
+
+tk.Button(
+    cartao,
+    text="CRIAR CONTA NOVA",
+    command=criar_conta,
+    bg=PAINEL,
+    fg=ROXO,
+    activebackground=PAINEL,
+    activeforeground=BRANCO,
+    relief="flat",
+    bd=0,
+    cursor="hand2",
+    font=("Arial", 10, "bold")
+).pack(pady=5)
+
+tk.Label(
+    janela,
+    text="PROJETO DE LINGUAGEM DE PROGRAMAÇÃO",
+    bg=FUNDO,
+    fg=CINZENTO,
+    font=("Arial", 8)
+).pack(side="bottom", pady=12)
+
+caixa_user.focus_set()
+
+janela.bind(
+    "<Return>",
+    lambda evento: entrar()
+)
+
+janela.mainloop()
